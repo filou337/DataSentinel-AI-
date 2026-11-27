@@ -16,6 +16,12 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip)
 
 
+@pytest.fixture(autouse=True)
+def _no_retry_wait(monkeypatch):
+    """Les relances automatiques n'attendent pas pendant les tests."""
+    monkeypatch.setenv("DATASENTINEL_RETRY_DELAY_SECONDS", "0")
+
+
 @pytest.fixture(scope="session")
 def spark():
     from src.common.spark import get_spark

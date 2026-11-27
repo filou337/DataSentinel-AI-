@@ -1,30 +1,50 @@
-"""Point d'entrée des traitements (orchestrateur local du MVP).
-
-    python -m src.pipeline run                 # ingest_*, silver_*, quality_checks, gold_sales_daily, governance_checks
-    python -m src.pipeline run --step ingest --source crm
-    python -m src.pipeline runs                # derniers runs enregistrés
-    python -m src.pipeline quality             # résultats et score du dernier contrôle qualité
-    python -m src.pipeline governance          # KPI et contrôles de gouvernance
-    python -m src.pipeline lineage gold.sales_daily   # dépendances amont d'un asset
+"""Orchestrateur local du MVP : enchaîne les étapes, relance, détecte les incidents.
 
 Chaque étape est un run tracé dans pipeline_runs. Un échec d'ingestion n'arrête pas
 l'autre source (comme deux pipelines indépendants), mais Silver/Gold ne tournent
-que sur ce qui est disponible en Bronze.
+que sur ce qui est disponible en Bronze. Après l'exécution, la détection ouvre ou
+résout les incidents (src/incidents/detection.py).
+
+La ligne de commande est dans src/cli.py (`python -m src.pipeline` y renvoie).
 """
 
 from __future__ import annotations
 
-import argparse
-import sys
+import os
+import time
 
-from src.common.config import Paths, default_paths, load_datasets, load_settings
-from src.monitoring.runs import PipelineError, connect, track_run
+from src.common.config import Paths, load_datasets
+from src.incidents.detection import DetectionReport, detect, load_monitoring_config
+from src.incidents.store import IncidentError, add_event, db, get, label
+from src.monitoring.runs import PipelineError, track_run
 
 STEPS = ("ingest", "silver", "quality", "gold", "governance")
+SOURCES = ("erp", "crm")
+# Étape de reprise selon le pipeline en cause.
+PIPELINE_STEP = {"ingest": "ingest", "silver": "silver", "quality_checks": "quality",
+                 "gold_sales_daily": "gold", "governance_checks": "governance"}
 
 
-def run_pipeline(paths: Paths, steps=STEPS, sources=("erp", "crm"), environment: str = "DEV") -> dict[str, str]:
-    """Exécute les étapes demandées. Retourne {pipeline_name: status}."""
+class ExecutionResult(dict):
+    """{pipeline_name: statut} enrichi des identifiants de runs et du rapport d'incidents."""
+
+    def __init__(self):
+        super().__init__()
+        self.run_ids: list[str] = []
+        self.incidents = DetectionReport()
+
+
+def _retry_policy(retry: dict | None) -> dict:
+    policy = dict(retry or load_monitoring_config()["retry"])
+    override = os.environ.get("DATASENTINEL_RETRY_DELAY_SECONDS")  # tests : pas d'attente
+    if override is not None:
+        policy["delay_seconds"] = float(override)
+    return policy
+
+
+def run_pipeline(paths: Paths, steps=STEPS, sources=SOURCES, environment: str = "DEV",
+                 retry: dict | None = None, detect_incidents: bool = True) -> ExecutionResult:
+    """Exécute les étapes demandées, puis détecte/vérifie les incidents."""
     from src.common.spark import get_spark
     from src.governance.checks import run_governance
     from src.ingestion.bronze import ingest_dataset
@@ -33,15 +53,23 @@ def run_pipeline(paths: Paths, steps=STEPS, sources=("erp", "crm"), environment:
     from src.transformations.silver import build_dataset
 
     spark = get_spark()
-    results: dict[str, str] = {}
+    policy = _retry_policy(retry)
+    result = ExecutionResult()
+    log_file = paths.logs / "pipeline.jsonl"
 
     def attempt(name: str, source: str | None, fn) -> None:
-        try:
-            with track_run(paths.tracking_db, name, source, environment) as run:
-                fn(run)
-            results[name] = "WARNING" if run.warning else "OK"
-        except PipelineError as e:
-            results[name] = f"FAILED ({e.error_code})"
+        for n in range(policy["max_retries"] + 1):
+            try:
+                with track_run(paths.tracking_db, name, source, environment, retry_count=n, log_file=log_file) as run:
+                    result.run_ids.append(run.run_id)
+                    fn(run)
+                result[name] = "WARNING" if run.warning else "OK"
+                return
+            except PipelineError as e:
+                result[name] = f"FAILED ({e.error_code})"
+                if e.error_code not in policy["retryable_error_codes"] or n == policy["max_retries"]:
+                    return
+                time.sleep(policy["delay_seconds"])
 
     if "ingest" in steps:
         for src in sources:
@@ -57,103 +85,45 @@ def run_pipeline(paths: Paths, steps=STEPS, sources=("erp", "crm"), environment:
         attempt("gold_sales_daily", None, lambda run: build_sales_daily(spark, paths, run))
     if "governance" in steps:
         attempt("governance_checks", None, lambda run: run_governance(spark, paths, run))
-    return results
+
+    if detect_incidents:
+        result.incidents = detect(paths.tracking_db, result.run_ids)
+    return result
 
 
-def show_runs(paths: Paths, limit: int = 15) -> None:
-    conn = connect(paths.tracking_db)
-    rows = conn.execute(
-        "SELECT run_id, pipeline_name, status, rows_read, rows_written, error_code FROM pipeline_runs "
-        "ORDER BY start_time DESC LIMIT ?",
-        (limit,),
-    ).fetchall()
-    for r in rows:
-        print(f"{r['run_id']}  {r['pipeline_name']:<18} {r['status']:<8} lu={r['rows_read']:<6} écrit={r['rows_written']:<6} {r['error_code'] or ''}")
+def rerun_incident(paths: Paths, ref: str, actor: str, environment: str = "DEV", retry: dict | None = None) -> ExecutionResult:
+    """RESTORE : relance validée par un opérateur, depuis l'étape en cause jusqu'à la fin.
 
+    Les étapes aval sont rejouées pour vérifier volumes et qualité après reprise.
+    """
+    conn = db(paths.tracking_db)
+    inc = get(conn, ref)
+    if inc["status"] == "CLOSED":
+        raise IncidentError(f"{label(inc['incident_id'])} est clôturé : rien à relancer")
+    pipeline = inc["pipeline_name"] or ""
+    step = PIPELINE_STEP.get(pipeline.split("_")[0]) or PIPELINE_STEP.get(pipeline, "ingest")
+    if inc["dedup_key"].startswith(("QUALITY:", "VOLUME:")):
+        step = "ingest"  # une anomalie de données se corrige à la source : on rejoue tout
+    source = pipeline.split("_")[1] if pipeline.startswith(("ingest_", "silver_")) else None
+    steps = STEPS[STEPS.index(step):]
+    sources = (source,) if source and step in ("ingest", "silver") else SOURCES
+    add_event(conn, inc["incident_id"], "RERUN_APPROVED", actor, f"Relance validée : étapes {', '.join(steps)} ; sources {', '.join(sources)}")
+    conn.commit()
+    conn.close()
 
-def show_quality(paths: Paths) -> None:
-    from src.quality.results import latest_results
-    from src.quality.score import compute_scores
+    result = run_pipeline(paths, steps, sources, environment, retry)
 
-    results = latest_results(paths.tracking_db)
-    if not results:
-        print("Aucun contrôle qualité enregistré.")
-        return
-    print(f"Run {results[0]['run_id']}")
-    for r in results:
-        flag = "B" if r["blocking"] else " "
-        print(f"  {r['status']:<6} {flag} {r['rule_id']:<32} {r['affected_rows']:>5}/{r['rows_checked']:<5} {r['details'] or ''}")
-    s = compute_scores(results)
-    print(f"Score pondéré {s['weighted_score']} | conformité lignes {s['row_conformity']} | "
-          f"règles réussies {s['rules_pass_rate']} % ({s['rules_evaluated']} évaluées, {s['rules_in_error']} en erreur)")
-    print("B = règle bloquante (lignes en quarantaine)")
-
-
-def show_governance(paths: Paths) -> None:
-    from src.governance.store import latest_governance
-
-    kpis, checks = latest_governance(paths.tracking_db)
-    if not kpis:
-        print("Aucun contrôle de gouvernance enregistré.")
-        return
-    print(f"Run {kpis['run_id']}")
-    for k in ("metadata_coverage", "classification_coverage", "ownership_coverage", "lineage_coverage", "governance_compliance"):
-        print(f"  {k:<24} {kpis[k]} %")
-    failed = [c for c in checks if c["status"] == "FAILED"]
-    print(f"{len(checks) - len(failed)}/{len(checks)} contrôles réussis")
-    for c in failed:
-        print(f"  FAILED {c['check_type']:<26} {c['asset_id']:<24} {c['evidence']}")
-
-
-def show_lineage(asset_id: str) -> int:
-    from src.governance.catalog import load_catalog
-
-    catalog = load_catalog()
-    if asset_id not in catalog.assets:
-        print(f"Asset inconnu : {asset_id}. Disponibles : {', '.join(sorted(catalog.assets))}")
-        return 1
-
-    def walk(node: str, depth: int, via: str = "") -> None:
-        print("  " * depth + node + (f"   <- {via}" if via else ""))
-        for e in catalog.edges:
-            if e.to_asset == node:
-                walk(e.from_asset, depth + 1, e.transformation_name)
-
-    walk(asset_id, 0)
-    return 0
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(prog="python -m src.pipeline")
-    sub = parser.add_subparsers(dest="cmd", required=True)
-    p_run = sub.add_parser("run", help="exécuter les traitements")
-    p_run.add_argument("--step", choices=STEPS, action="append", help="étape(s) à exécuter (défaut : toutes)")
-    p_run.add_argument("--source", choices=("erp", "crm"), action="append", help="source(s) (défaut : toutes)")
-    sub.add_parser("runs", help="afficher les derniers runs")
-    sub.add_parser("quality", help="afficher le dernier contrôle qualité")
-    sub.add_parser("governance", help="afficher les KPI et contrôles de gouvernance")
-    p_lin = sub.add_parser("lineage", help="afficher les dépendances amont d'un asset")
-    p_lin.add_argument("asset_id")
-    args = parser.parse_args()
-
-    paths = default_paths()
-    if args.cmd == "runs":
-        show_runs(paths)
-        return 0
-    if args.cmd == "quality":
-        show_quality(paths)
-        return 0
-    if args.cmd == "governance":
-        show_governance(paths)
-        return 0
-    if args.cmd == "lineage":
-        return show_lineage(args.asset_id)
-    env = load_settings().get("environment", "DEV")
-    results = run_pipeline(paths, tuple(args.step or STEPS), tuple(args.source or ("erp", "crm")), env)
-    for name, status in results.items():
-        print(f"{name:<18} {status}")
-    return 1 if any(s.startswith("FAILED") for s in results.values()) else 0
+    conn = db(paths.tracking_db)
+    summary = ", ".join(f"{k}={v}" for k, v in result.items())
+    add_event(conn, inc["incident_id"], "RERUN_COMPLETED", actor, f"Relance terminée : {summary}", result.run_ids[-1] if result.run_ids else None)
+    conn.commit()
+    conn.close()
+    return result
 
 
 if __name__ == "__main__":
+    import sys
+
+    from src.cli import main
+
     sys.exit(main())

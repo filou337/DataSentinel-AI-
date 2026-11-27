@@ -1,0 +1,31 @@
+# Supervision DataOps : relances automatiques et règles d'ouverture d'incident.
+
+retry:
+  # Erreurs considérées comme transitoires : un fichier source peut arriver en retard.
+  retryable_error_codes: [SOURCE_FILE_MISSING]
+  max_retries: 2
+  delay_seconds: 30
+
+incidents:
+  # Un run en échec (après relances) ouvre toujours un incident.
+  run_failure_severity: HIGH
+
+  # Règles qualité : incident si la règle échoue avec une sévérité suivie et
+  #   - au moins `quality_min_affected_rows` lignes en échec, ou
+  #   - une hausse d'au moins `quality_increase_ratio` (50 %) par rapport au contrôle précédent.
+  # Un échec de fraîcheur ouvre toujours un incident.
+  quality_alert_severities: [HIGH, CRITICAL]
+  quality_min_affected_rows: 20
+  quality_increase_ratio: 0.5
+
+  # Volume : incident si un run d'ingestion lit moins de 50 % des lignes du run réussi précédent.
+  volume_drop_ratio: 0.5
+  volume_severity: MEDIUM
+
+  # Catégorie de cause selon le code d'erreur (cahier, section 7).
+  error_categories:
+    SOURCE_FILE_MISSING: source
+    SCHEMA_MISMATCH: source
+    SOURCE_FILE_EMPTY: source
+    UPSTREAM_MISSING: orchestration
+    UNEXPECTED_ERROR: code

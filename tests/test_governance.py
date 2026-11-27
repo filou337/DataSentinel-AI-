@@ -13,7 +13,8 @@ from src.datagen.generate import Config, generate, write
 from src.governance.catalog import load_catalog
 from src.governance.checks import compute_kpis, evaluate
 from src.governance.store import latest_governance
-from src.pipeline import run_pipeline, show_lineage
+from src.cli import show_lineage
+from src.pipeline import run_pipeline
 
 BRONZE_TECH = ["record_hash", "source_system", "source_file", "file_hash", "ingestion_timestamp", "run_id", "transformation_version"]
 

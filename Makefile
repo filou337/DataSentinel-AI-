@@ -1,6 +1,6 @@
 PY := .venv/bin/python
 
-.PHONY: install data run runs quality governance test test-fast clean-data
+.PHONY: install data run runs quality governance ops incidents test test-fast clean-data
 
 install:            ## Crée le venv (Python 3.11) et installe toutes les dépendances
 	~/.pyenv/versions/3.11.14/bin/python -m venv .venv
@@ -22,7 +22,13 @@ quality:            ## Affiche le dernier contrôle qualité et le score
 governance:         ## Affiche les KPI et contrôles de gouvernance
 	$(PY) -m src.pipeline governance
 
-test:               ## Lance tous les tests (dont Spark, ~8 min)
+ops:                ## Indicateurs DataOps (succès, MTTD, MTTR, backlog, volumes)
+	$(PY) -m src.pipeline ops
+
+incidents:          ## Incidents actifs
+	$(PY) -m src.pipeline incidents
+
+test:               ## Lance tous les tests (dont Spark, ~10 min)
 	$(PY) -m pytest
 
 test-fast:          ## Tests sans Spark (quelques secondes)
