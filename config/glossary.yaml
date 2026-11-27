@@ -1,0 +1,38 @@
+# Glossaire métier : une définition partagée par terme, un propriétaire, une formule si besoin.
+
+terms:
+  - term: Commande valide
+    definition: Commande non annulée qui respecte toutes les règles qualité bloquantes (elle n'est pas en quarantaine).
+    owner_id: owner_sales
+    formula: order_status != 'CANCELLED' AND order_id NOT IN quarantine.erp_orders
+    related_assets: [silver.erp_orders, quarantine.erp_orders, gold.sales_daily]
+
+  - term: Chiffre d'affaires
+    definition: Montant HT des commandes valides, sur la période considérée.
+    owner_id: owner_sales
+    formula: SUM(quantity × unit_price) sur les commandes valides
+    related_assets: [gold.sales_daily]
+
+  - term: Client actif
+    definition: Client ayant au moins une commande valide sur les 12 derniers mois.
+    owner_id: owner_customer
+    formula: COUNT(DISTINCT customer_id) des commandes valides où order_date >= date de référence - 12 mois
+    related_assets: [silver.crm_customers, silver.erp_orders]
+
+  - term: Prospect qualifié
+    definition: Prospect dont le statut est QUALIFIED.
+    owner_id: owner_sales
+    formula: lead_status = 'QUALIFIED'
+    related_assets: [silver.crm_leads]
+
+  - term: Taux de conversion
+    definition: Part des prospects convertis en clients parmi les prospects sortis du cycle commercial.
+    owner_id: owner_sales
+    formula: CONVERTED / (CONVERTED + LOST)
+    related_assets: [silver.crm_leads]
+
+  - term: Quarantaine
+    definition: Zone où sont isolées les lignes en échec d'une règle bloquante, avec le motif ; elles sont exclues des indicateurs.
+    owner_id: data_steward_erp
+    formula: null
+    related_assets: [quarantine.erp_orders, quarantine.crm_leads]

@@ -1,0 +1,127 @@
+# Catalogue de données : responsables, dictionnaire métier, assets.
+#
+# Le type des colonnes n'est PAS déclaré ici : il est lu dans le schéma réel des tables
+# Delta. Les contrôles de gouvernance comparent ce schéma à la documentation
+# (colonne non documentée, colonne documentée mais disparue, PII non classée...).
+#
+# Classification : public < interne < confidentiel < personnel
+# (personnel = donnée à caractère personnel, fictive dans ce projet).
+
+owners:
+  - owner_id: owner_sales
+    name_or_role: Responsable commercial
+    team: Ventes
+    contact_reference: ventes@example.com
+  - owner_id: owner_customer
+    name_or_role: Responsable relation client
+    team: Relation client
+    contact_reference: relation-client@example.com
+  - owner_id: owner_supply
+    name_or_role: Responsable catalogue produits
+    team: Achats
+    contact_reference: achats@example.com
+  - owner_id: data_steward_crm
+    name_or_role: Référent qualité CRM
+    team: Data Office
+    contact_reference: data-office@example.com
+  - owner_id: data_steward_erp
+    name_or_role: Référent qualité ERP
+    team: Data Office
+    contact_reference: data-office@example.com
+  - owner_id: data_engineer
+    name_or_role: Data Engineer plateforme
+    team: Data Platform
+    contact_reference: data-platform@example.com
+
+# Dictionnaire métier par jeu source : réutilisé par les couches raw, bronze, silver, quarantine.
+datasets:
+  erp_orders:
+    order_id: {business_name: Identifiant commande, definition: "Identifiant unique de la commande dans l'ERP.", classification: interne, nullable: false}
+    customer_id: {business_name: Identifiant client, definition: "Client ayant passé la commande ; doit exister dans le référentiel CRM.", classification: interne, nullable: false}
+    product_id: {business_name: Identifiant produit, definition: "Produit commandé ; doit exister dans le catalogue ERP.", classification: interne, nullable: false}
+    order_date: {business_name: Date de commande, definition: "Date à laquelle la commande a été passée.", classification: interne, nullable: false}
+    quantity: {business_name: Quantité, definition: "Nombre d'unités commandées (strictement positif).", classification: interne, nullable: false}
+    unit_price: {business_name: Prix unitaire, definition: "Prix unitaire HT appliqué à la commande, en euros.", classification: confidentiel, nullable: false}
+    order_status: {business_name: Statut de commande, definition: "Étape du cycle de vie (CREATED, VALIDATED, SHIPPED, DELIVERED, CANCELLED).", classification: interne, nullable: false}
+  erp_products:
+    product_id: {business_name: Identifiant produit, definition: "Identifiant unique du produit dans le catalogue ERP.", classification: public, nullable: false}
+    product_name: {business_name: Libellé produit, definition: "Nom commercial du produit.", classification: public, nullable: false}
+    category: {business_name: Catégorie, definition: "Famille de produits utilisée pour le reporting.", classification: public, nullable: false}
+    list_price: {business_name: Prix catalogue, definition: "Prix public HT en euros.", classification: public, nullable: false}
+  crm_customers:
+    customer_id: {business_name: Identifiant client, definition: "Identifiant stable permettant de rapprocher les informations client.", classification: interne, nullable: false}
+    full_name: {business_name: Nom complet, definition: "Prénom et nom du contact client.", classification: personnel, nullable: false}
+    email: {business_name: Email, definition: "Adresse email de contact, unique par client.", classification: personnel, nullable: false}
+    phone: {business_name: Téléphone, definition: "Numéro de téléphone de contact.", classification: personnel, nullable: true}
+    city: {business_name: Ville, definition: "Ville de l'adresse principale.", classification: interne, nullable: true}
+    created_at: {business_name: Date de création, definition: "Création de la fiche dans le CRM.", classification: interne, nullable: false}
+    updated_at: {business_name: Date de mise à jour, definition: "Dernière modification de la fiche dans le CRM.", classification: interne, nullable: false}
+  crm_leads:
+    lead_id: {business_name: Identifiant prospect, definition: "Identifiant unique du prospect dans le CRM.", classification: interne, nullable: false}
+    email: {business_name: Email prospect, definition: "Adresse email de contact du prospect.", classification: personnel, nullable: false}
+    lead_status: {business_name: Statut prospect, definition: "Étape du cycle commercial (NEW, CONTACTED, QUALIFIED, LOST, CONVERTED).", classification: interne, nullable: false}
+    source: {business_name: Origine, definition: "Canal d'acquisition du prospect.", classification: interne, nullable: false}
+    created_at: {business_name: Date de création, definition: "Création du prospect dans le CRM.", classification: interne, nullable: false}
+
+# Colonnes techniques ajoutées par la plateforme, documentées une fois.
+technical_columns:
+  record_hash: {business_name: Empreinte de ligne, definition: "SHA-256 des valeurs métier, pour repérer les changements.", classification: interne, nullable: false}
+  source_system: {business_name: Système source, definition: "ERP ou CRM.", classification: interne, nullable: false}
+  source_file: {business_name: Fichier source, definition: "Fichier d'origine relatif à data/raw.", classification: interne, nullable: false}
+  file_hash: {business_name: Empreinte du fichier, definition: "SHA-256 du fichier ingéré (idempotence).", classification: interne, nullable: false}
+  ingestion_timestamp: {business_name: Horodatage d'ingestion, definition: "Date et heure de chargement en Bronze.", classification: interne, nullable: false}
+  run_id: {business_name: Run d'ingestion, definition: "Run Bronze ayant chargé la ligne.", classification: interne, nullable: false}
+  bronze_run_id: {business_name: Run Bronze d'origine, definition: "Run Bronze dont provient la version retenue.", classification: interne, nullable: false}
+  silver_run_id: {business_name: Run Silver, definition: "Run Silver ayant inséré ou mis à jour la ligne.", classification: interne, nullable: false}
+  silver_updated_at: {business_name: Mise à jour Silver, definition: "Date de dernière écriture en Silver.", classification: interne, nullable: false}
+  transformation_version: {business_name: Version de transformation, definition: "Version du traitement ayant produit la ligne.", classification: interne, nullable: false}
+  rule_id: {business_name: Règle en échec, definition: "Règle qualité bloquante ayant envoyé la ligne en quarantaine.", classification: interne, nullable: false}
+  rule_version: {business_name: Version de règle, definition: "Version de la règle au moment du contrôle.", classification: interne, nullable: false}
+  severity: {business_name: Sévérité, definition: "Sévérité de la règle en échec.", classification: interne, nullable: false}
+  reason: {business_name: Motif, definition: "Description de la règle en échec.", classification: interne, nullable: false}
+  quarantine_run_id: {business_name: Run qualité, definition: "Run qualité ayant mis la ligne en quarantaine.", classification: interne, nullable: false}
+  quarantined_at: {business_name: Date de quarantaine, definition: "Date de mise en quarantaine.", classification: interne, nullable: false}
+
+assets:
+  # ---- Fichiers sources ----
+  - {asset_id: raw.erp.orders, layer: raw, dataset: erp_orders, source_system: ERP, owner_id: owner_sales, steward_id: data_steward_erp, refresh: quotidien, critical: false, description: "Extraction quotidienne des commandes ERP (CSV)."}
+  - {asset_id: raw.erp.products, layer: raw, dataset: erp_products, source_system: ERP, owner_id: owner_supply, steward_id: data_steward_erp, refresh: quotidien, critical: false, description: "Extraction du catalogue produits ERP (CSV)."}
+  - {asset_id: raw.crm.customers, layer: raw, dataset: crm_customers, source_system: CRM, owner_id: owner_customer, steward_id: data_steward_crm, refresh: quotidien, critical: false, description: "Extraction du référentiel client CRM (CSV)."}
+  - {asset_id: raw.crm.leads, layer: raw, dataset: crm_leads, source_system: CRM, owner_id: owner_sales, steward_id: data_steward_crm, refresh: quotidien, critical: false, description: "Extraction des prospects CRM (CSV)."}
+
+  # ---- Bronze ----
+  - {asset_id: bronze.erp_orders, layer: bronze, dataset: erp_orders, source_system: ERP, owner_id: owner_sales, steward_id: data_engineer, refresh: quotidien, critical: false, description: "Copie historisée des commandes ERP, toutes colonnes en texte."}
+  - {asset_id: bronze.erp_products, layer: bronze, dataset: erp_products, source_system: ERP, owner_id: owner_supply, steward_id: data_engineer, refresh: quotidien, critical: false, description: "Copie historisée du catalogue produits."}
+  - {asset_id: bronze.crm_customers, layer: bronze, dataset: crm_customers, source_system: CRM, owner_id: owner_customer, steward_id: data_engineer, refresh: quotidien, critical: false, description: "Copie historisée du référentiel client."}
+  - {asset_id: bronze.crm_leads, layer: bronze, dataset: crm_leads, source_system: CRM, owner_id: owner_sales, steward_id: data_engineer, refresh: quotidien, critical: false, description: "Copie historisée des prospects."}
+
+  # ---- Silver ----
+  - {asset_id: silver.erp_orders, layer: silver, dataset: erp_orders, source_system: ERP, owner_id: owner_sales, steward_id: data_steward_erp, refresh: quotidien, critical: true, description: "Commandes typées, une ligne par commande (dernière version reçue)."}
+  - {asset_id: silver.erp_products, layer: silver, dataset: erp_products, source_system: ERP, owner_id: owner_supply, steward_id: data_steward_erp, refresh: quotidien, critical: true, description: "Catalogue produits typé, une ligne par produit."}
+  - {asset_id: silver.crm_customers, layer: silver, dataset: crm_customers, source_system: CRM, owner_id: owner_customer, steward_id: data_steward_crm, refresh: quotidien, critical: true, description: "Référentiel client typé et dédoublonné sur l'identifiant."}
+  - {asset_id: silver.crm_leads, layer: silver, dataset: crm_leads, source_system: CRM, owner_id: owner_sales, steward_id: data_steward_crm, refresh: quotidien, critical: true, description: "Prospects typés, une ligne par prospect."}
+
+  # ---- Quarantaine ----
+  - {asset_id: quarantine.erp_orders, layer: quarantine, dataset: erp_orders, source_system: ERP, owner_id: owner_sales, steward_id: data_steward_erp, refresh: à chaque contrôle, critical: false, description: "Commandes en échec d'une règle bloquante, avec le motif ; exclues de Gold."}
+  - {asset_id: quarantine.crm_leads, layer: quarantine, dataset: crm_leads, source_system: CRM, owner_id: owner_sales, steward_id: data_steward_crm, refresh: à chaque contrôle, critical: false, description: "Prospects en échec d'une règle bloquante, avec le motif."}
+
+  # ---- Gold ----
+  - asset_id: gold.sales_daily
+    layer: gold
+    source_system: ERP
+    owner_id: owner_sales
+    steward_id: data_steward_erp
+    refresh: quotidien
+    critical: true
+    description: Ventes journalières par catégorie, sur les seules commandes valides (hors annulées et hors quarantaine).
+    columns:
+      order_date: {business_name: Date, definition: "Jour de commande.", classification: interne, nullable: false}
+      category: {business_name: Catégorie, definition: "Catégorie produit ; « Inconnue » si le produit n'a pas de catégorie.", classification: interne, nullable: false}
+      nb_orders: {business_name: Nombre de commandes, definition: "Nombre de commandes valides du jour.", classification: interne, nullable: false}
+      quantity: {business_name: Quantité vendue, definition: "Somme des quantités commandées.", classification: interne, nullable: false}
+      revenue: {business_name: Chiffre d'affaires, definition: "Somme de quantité × prix unitaire (voir glossaire).", classification: confidentiel, nullable: false}
+      gold_run_id: {business_name: Run Gold, definition: "Run ayant calculé la table.", classification: interne, nullable: false}
+      computed_at: {business_name: Date de calcul, definition: "Horodatage du calcul.", classification: interne, nullable: false}
+
+  # ---- Consommation ----
+  - {asset_id: app.overview, layer: consumption, source_system: null, owner_id: owner_sales, steward_id: data_engineer, refresh: à la demande, critical: false, description: "Page Overview de l'application Streamlit (KPI ventes et qualité)."}

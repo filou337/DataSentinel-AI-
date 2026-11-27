@@ -13,8 +13,8 @@ Le cahier de projet complet est dans [`docs/cahier/`](docs/cahier/DataSentinel_A
 | 0 – Setup | Dépôt, environnement, générateur de données fictives | ✅ |
 | 1 – Data Foundation | Ingestion Bronze, Silver, Gold initiale, suivi des runs | ✅ |
 | 2 – Data Quality | Règles, résultats, score, quarantaine | ✅ |
-| 3 – Governance | Catalogue, dictionnaire, lineage | ⏳ |
-| 4 – DataOps | Runs, logs, incidents | |
+| 3 – Governance | Catalogue, dictionnaire, glossaire, lineage, contrôles | ✅ |
+| 4 – DataOps | Runs, logs, incidents | ⏳ |
 | 5 – Agentic AI | Outils, orchestration, validation humaine | |
 | 6 – Streamlit | Pages et KPI | |
 | 7 – Industrialisation | Docker, CI, démo | |
@@ -35,6 +35,8 @@ make data           # génère data/raw/ (CSV + manifeste d'anomalies)
 make run            # Bronze -> Silver -> Gold
 make runs           # derniers runs (statut, volumes, code d'erreur)
 make quality        # résultats du dernier contrôle qualité + score
+make governance     # KPI de gouvernance + contrôles en échec
+.venv/bin/python -m src.pipeline lineage gold.sales_daily   # dépendances amont
 make test-fast      # tests sans Spark ; `make test` pour tout
 ```
 
@@ -48,6 +50,7 @@ make test-fast      # tests sans Spark ; `make test` pour tout
 | Silver | `silver_erp`, `silver_crm` | Trim, emails en minuscules, vide → NULL, typage (`try_cast`), une ligne par clé métier (dernière version ingérée). `MERGE` Delta sur la clé : relancer ne change rien. |
 | Qualité | `quality_checks` | Règles de `config/quality_rules.yaml` évaluées sur Silver. Résultats dans `quality_results`, lignes en échec d'une règle bloquante dans `data/quarantine/<dataset>`. Run en WARNING si une règle échoue. |
 | Gold | `gold_sales_daily` | Ventes par jour et catégorie, recalculées en `overwrite`, **hors commandes en quarantaine**. |
+| Gouvernance | `governance_checks` | Catalogue confronté aux schémas réels des tables ; KPI de couverture. Run en WARNING si un contrôle échoue. |
 
 Chaque étape est tracée dans `data/datasentinel.db` (SQLite) : tables `pipeline_runs` et
 `pipeline_logs`, au format du cahier (section 7). Codes d'erreur : `SOURCE_FILE_MISSING`,
@@ -95,3 +98,31 @@ caractère bloquant ou non et un responsable. Types de contrôle : `not_null`, `
 
 Les tests vérifient, règle par règle, que les lignes en échec sont **exactement** les
 anomalies du manifeste du générateur.
+
+## Data Governance (Sprint 3)
+
+Trois fichiers déclaratifs, validés au chargement :
+
+- `config/catalog.yaml` : responsables (Data Owner / Steward), dictionnaire métier par jeu
+  source, colonnes techniques, et 16 assets de `raw` à `app` (couche, criticité,
+  fréquence, description). Classification : public < interne < confidentiel < personnel.
+- `config/lineage.yaml` : 16 arêtes source → Bronze → Silver → quarantaine → Gold → Streamlit.
+- `config/glossary.yaml` : termes métier (commande valide, chiffre d'affaires, client actif…)
+  avec propriétaire et formule.
+
+**Le type des colonnes n'est pas déclaré** : il est lu dans le schéma Delta réel. Les
+contrôles comparent donc la documentation à ce qui existe vraiment :
+
+| Contrôle | Détecte |
+|---|---|
+| DESCRIPTION_PRESENT, OWNER_ASSIGNED | asset sans description, owner ou steward inconnu |
+| ASSET_EXISTS, NO_UNDECLARED_ASSET | table cataloguée absente, table présente mais non cataloguée |
+| COLUMNS_DOCUMENTED, DOCUMENTATION_UP_TO_DATE | colonne non documentée, colonne documentée disparue |
+| PII_CLASSIFIED | colonne au nom personnel (email, phone, full_name…) non classée « personnel » |
+| LINEAGE_DOCUMENTED, LINEAGE_REFERENCES_VALID | asset critique qui ne remonte pas à une source, arête vers un asset inconnu |
+| QUALITY_RULES_OWNED, GLOSSARY_VALID | règle qualité sans responsable, terme lié à un asset inconnu |
+
+KPI (cahier, section 6) : metadata, classification, ownership et lineage coverage,
+governance compliance. Le catalogue est synchronisé dans SQLite (`data_assets`,
+`data_columns`, `data_owners`, `lineage_edges`, `glossary_terms`) avec la sensibilité de
+chaque asset déduite de ses colonnes, pour Streamlit et les agents.

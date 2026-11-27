@@ -1,0 +1,29 @@
+# Lineage déclaré (MVP). Évolution possible : OpenLineage ou Unity Catalog.
+# Chaque arête : from_asset -> to_asset, avec la transformation et le pipeline qui la portent.
+
+edges:
+  # Ingestion Bronze
+  - {from_asset: raw.erp.orders,    to_asset: bronze.erp_orders,    transformation_name: ingest_dataset, pipeline_name: ingest_erp}
+  - {from_asset: raw.erp.products,  to_asset: bronze.erp_products,  transformation_name: ingest_dataset, pipeline_name: ingest_erp}
+  - {from_asset: raw.crm.customers, to_asset: bronze.crm_customers, transformation_name: ingest_dataset, pipeline_name: ingest_crm}
+  - {from_asset: raw.crm.leads,     to_asset: bronze.crm_leads,     transformation_name: ingest_dataset, pipeline_name: ingest_crm}
+
+  # Silver
+  - {from_asset: bronze.erp_orders,    to_asset: silver.erp_orders,    transformation_name: build_dataset, pipeline_name: silver_erp}
+  - {from_asset: bronze.erp_products,  to_asset: silver.erp_products,  transformation_name: build_dataset, pipeline_name: silver_erp}
+  - {from_asset: bronze.crm_customers, to_asset: silver.crm_customers, transformation_name: build_dataset, pipeline_name: silver_crm}
+  - {from_asset: bronze.crm_leads,     to_asset: silver.crm_leads,     transformation_name: build_dataset, pipeline_name: silver_crm}
+
+  # Quarantaine (règles bloquantes ; les clés étrangères lisent aussi les référentiels)
+  - {from_asset: silver.erp_orders,    to_asset: quarantine.erp_orders, transformation_name: run_quality, pipeline_name: quality_checks}
+  - {from_asset: silver.crm_customers, to_asset: quarantine.erp_orders, transformation_name: "run_quality (ORDER_CUSTOMER_EXISTS)", pipeline_name: quality_checks}
+  - {from_asset: silver.erp_products,  to_asset: quarantine.erp_orders, transformation_name: "run_quality (ORDER_PRODUCT_EXISTS)", pipeline_name: quality_checks}
+  - {from_asset: silver.crm_leads,     to_asset: quarantine.crm_leads,  transformation_name: run_quality, pipeline_name: quality_checks}
+
+  # Gold
+  - {from_asset: silver.erp_orders,     to_asset: gold.sales_daily, transformation_name: build_sales_daily, pipeline_name: gold_sales_daily}
+  - {from_asset: silver.erp_products,   to_asset: gold.sales_daily, transformation_name: build_sales_daily, pipeline_name: gold_sales_daily}
+  - {from_asset: quarantine.erp_orders, to_asset: gold.sales_daily, transformation_name: "build_sales_daily (exclusion)", pipeline_name: gold_sales_daily}
+
+  # Consommation
+  - {from_asset: gold.sales_daily, to_asset: app.overview, transformation_name: streamlit, pipeline_name: app}
