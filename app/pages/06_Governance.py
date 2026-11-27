@@ -1,7 +1,7 @@
 import plotly.graph_objects as go
 import streamlit as st
 
-from common import caption_update, chart, has_data, in_period, label_status, no_data_yet, series_color, sql, style, ts
+from common import time_axis, caption_update, chart, has_data, in_period, label_status, no_data_yet, series_color, sql, style, ts
 
 st.title("Gouvernance")
 if not has_data():
@@ -33,7 +33,7 @@ if len(history) > 1:
                                line=dict(width=2, color=series_color(0)), marker=dict(size=8),
                                hovertemplate="%{x|%d/%m %H:%M}<br>%{y:.1f} %<extra></extra>"))
     fig.update_yaxes(range=[0, 105])
-    chart(style(fig, height=220, y_title="%"))
+    chart(time_axis(style(fig, height=220, y_title="%")))
 
 checks = sql("SELECT * FROM governance_checks WHERE run_id = ? ORDER BY status, check_type, asset_id", (last["run_id"],))
 failed = checks[checks["status"] == "FAILED"]

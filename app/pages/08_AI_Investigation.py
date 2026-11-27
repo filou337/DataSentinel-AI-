@@ -1,5 +1,6 @@
 """Investigation IA : faits mesurés, hypothèses et actions sont visuellement distincts (cahier, section 9)."""
 
+import pandas as pd
 import streamlit as st
 
 from common import SEVERITY, STATUS, has_data, no_data_yet, paths, refresh, sql
@@ -98,4 +99,5 @@ if r["approval_status"] == "PENDING":
             except ValueError as e:
                 st.error(str(e))
 elif r["decided_by"]:
-    st.info(f"Décision : {STATUS[r['approval_status']]} par {r['decided_by']} le {r['decided_at']}" + (f" ({r['decision_note']})" if r["decision_note"] else ""))
+    decided = pd.Timestamp(r["decided_at"]).tz_convert("Europe/Paris").strftime("%d/%m/%Y à %H:%M")
+    st.info(f"Décision : {STATUS[r['approval_status']]} par {r['decided_by']} le {decided}" + (f" ({r['decision_note']})" if r["decision_note"] else ""))

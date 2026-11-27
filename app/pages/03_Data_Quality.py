@@ -5,6 +5,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from common import (
+    time_axis,
     caption_update, chart, delta, filters, has_data, in_period, label_severity, label_status, mask_personal,
     no_data_yet, series_color, sql, style, ts,
 )
@@ -42,7 +43,7 @@ if len(by_run) > 1:
     evo = pd.DataFrame(by_run, columns=["executed_at", "score"]).sort_values("executed_at")
     fig = go.Figure(go.Scatter(x=ts(evo["executed_at"]), y=evo["score"], mode="lines+markers", line=dict(width=2, color=series_color(0)),
                                marker=dict(size=8), hovertemplate="%{x|%d/%m %H:%M}<br>score %{y:.1f}<extra></extra>"))
-    chart(style(fig, height=240, y_title="score"))
+    chart(time_axis(style(fig, height=240, y_title="score")))
 
 # ---- résultats par règle (filtres globaux) ----
 view = latest[latest["dataset"].isin(f["datasets"]) & latest["severity"].isin(f["severities"])].copy()
@@ -61,7 +62,8 @@ if not failed.empty:
         fig.add_bar(y=part["rule_id"], x=part["affected_rows"], orientation="h", name=name, marker_color=series_color(slot),
                     customdata=part[["rows_checked", "dataset"]], hovertemplate="%{y}<br>%{x} / %{customdata[0]} lignes (%{customdata[1]})<extra></extra>")
     fig.update_layout(barmode="stack")
-    chart(style(fig, height=max(220, 26 * len(failed)), x_title="lignes en échec"))
+    longest = int(failed["rule_id"].str.len().max())
+    chart(style(fig, height=max(220, 26 * len(failed)), x_title="lignes en échec", left=8 * longest + 16))
 
 table = view.assign(
     Statut=label_status(view["status"]), Sévérité=label_severity(view["severity"]),
@@ -89,7 +91,7 @@ if len(trend) > 1:
     fig = go.Figure(go.Scatter(x=ts(trend["executed_at"]), y=trend["affected_rows"], mode="lines+markers",
                                line=dict(width=2, color=series_color(0)), marker=dict(size=8),
                                hovertemplate="%{x|%d/%m %H:%M}<br>%{y} lignes en échec<extra></extra>"))
-    chart(style(fig, height=200, y_title="lignes en échec"))
+    chart(time_axis(style(fig, height=200, y_title="lignes en échec")))
 
 if res["blocking"] == 1:
     quarantine = delta("quarantine", res["dataset"])

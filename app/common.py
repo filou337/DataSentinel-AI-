@@ -187,17 +187,36 @@ def series_color(slot: int) -> str:
     return SERIES[mode()][slot]
 
 
-def style(fig: go.Figure, height: int = 320, y_title: str | None = None, x_title: str | None = None) -> go.Figure:
-    """Axes et grille discrets, une seule échelle, survol activé."""
+def style(fig: go.Figure, height: int = 320, y_title: str | None = None, x_title: str | None = None,
+          left: int = 72) -> go.Figure:
+    """Axes et grille discrets, une seule échelle, survol activé.
+
+    Marges explicites : dans Streamlit, l'élargissement automatique de Plotly ne suffit pas
+    et les libellés de l'axe vertical étaient coupés. `left` s'élargit pour les libellés longs.
+    """
     primary, secondary, grid = TEXT[mode()]
     fig.update_layout(
-        height=height, margin=dict(l=8, r=8, t=8, b=8), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        height=height, margin=dict(l=left, r=16, t=8, b=48 if x_title else 32), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         font=dict(color=primary, size=13), hoverlabel=dict(font_size=13),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, title=None, font=dict(color=secondary)),
         bargap=0.25,
     )
-    fig.update_xaxes(showgrid=False, linecolor=grid, tickfont=dict(color=secondary), title=x_title)
-    fig.update_yaxes(gridcolor=grid, zeroline=False, tickfont=dict(color=secondary), title=y_title)
+    # automargin : la marge s'élargit pour que les libellés d'axe ne soient jamais coupés.
+    fig.update_xaxes(showgrid=False, linecolor=grid, tickfont=dict(color=secondary), automargin=True,
+                     title=dict(text=x_title, standoff=8, font=dict(color=secondary, size=12)) if x_title else None)
+    fig.update_yaxes(gridcolor=grid, zeroline=False, tickfont=dict(color=secondary), automargin=True,
+                     title=dict(text=y_title, standoff=8, font=dict(color=secondary, size=12)) if y_title else None)
+    return fig
+
+
+def local_time(series: pd.Series, fmt: str = "%d/%m %H:%M:%S") -> pd.Series:
+    """Horodatages ISO (UTC) affichés à l'heure de Paris, au format français."""
+    return ts(series).dt.tz_convert("Europe/Paris").dt.strftime(fmt)
+
+
+def time_axis(fig: go.Figure) -> go.Figure:
+    """Axe temporel au format français (le format par défaut de Plotly est en anglais)."""
+    fig.update_xaxes(tickformat="%d/%m\n%H:%M")
     return fig
 
 

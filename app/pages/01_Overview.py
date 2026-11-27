@@ -30,7 +30,7 @@ if sales is not None and since_date():
 
 c1, c2, c3, c4, c5 = st.columns(5)
 c1.metric("Score qualité pondéré", f"{scores[0]:.1f}" if scores else "—",
-          delta=f"{scores[0] - scores[1]:+.1f}" if len(scores) == 2 else None,
+          delta=f"{scores[0] - scores[1]:+.1f}" if len(scores) == 2 and round(scores[0] - scores[1], 1) != 0 else None,
           help="Conformité des lignes, pondérée par la sévérité des règles (dernier contrôle, comparé au précédent).")
 c2.metric("Conformité gouvernance", f"{gov['governance_compliance'].iloc[0]:.0f} %" if not gov.empty else "—",
           help="Part des contrôles de gouvernance réussis (documentation, responsables, classification, lineage).")
@@ -49,14 +49,22 @@ with left:
     if sales is None or sales.empty:
         st.info("La table gold.sales_daily est vide ou absente sur la période. Lancez le pipeline complet.")
     else:
-        weekly = sales.assign(week=pd.to_datetime(sales["order_date"]).dt.to_period("W").dt.start_time) \
+        days = pd.to_datetime(sales["order_date"])
+        weekly = sales.assign(week=days.dt.to_period("W").dt.start_time) \
             .groupby("week", as_index=False).agg(revenue=("revenue", lambda s: float(s.sum())), nb_orders=("nb_orders", "sum"))
+        # Semaines complètes uniquement : une semaine tronquée par la période ou par la fin des données
+        # ressemblerait à une chute des ventes. Un jour sans commande, lui, ne tronque rien.
+        start = pd.Timestamp(since_date()) if since_date() else days.min()
+        weekly = weekly[(weekly["week"] >= start) & (weekly["week"] + pd.Timedelta(days=6) <= days.max())]
         fig = go.Figure(go.Scatter(
             x=weekly["week"], y=weekly["revenue"], mode="lines", line=dict(width=2, color=series_color(0)),
             customdata=weekly["nb_orders"], hovertemplate="Semaine du %{x|%d/%m/%Y}<br>%{y:,.0f} €<br>%{customdata} commandes<extra></extra>",
         ))
-        chart(style(fig, y_title="€ HT"))
-        st.caption("Les commandes en quarantaine sont exclues : le chiffre affiché ne repose que sur des données contrôlées.")
+        fig.update_yaxes(ticksuffix=" €", tickformat="~s")
+        fig.update_xaxes(tickformat="%d/%m/%Y")
+        chart(style(fig))
+        st.caption("Semaines complètes uniquement. Les commandes en quarantaine sont exclues : "
+                   "le chiffre affiché ne repose que sur des données contrôlées.")
 
 with right:
     st.subheader("Incidents actifs")

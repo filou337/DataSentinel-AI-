@@ -7,3 +7,7 @@ headless = true
 
 [browser]
 gatherUsageStats = false
+
+[client]
+# Masque le bouton « Deploy » : outil interne, pas de publication depuis l'interface.
+toolbarMode = "viewer"

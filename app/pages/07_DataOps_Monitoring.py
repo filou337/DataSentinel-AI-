@@ -3,7 +3,7 @@ import streamlit as st
 
 from common import (
     STATUS_COLORS, caption_update, chart, filters, has_data, in_period, keep_pipeline, label_severity, label_status,
-    no_data_yet, paths, refresh, sql, style, ts,
+    local_time, no_data_yet, paths, refresh, sql, style, time_axis, ts,
 )
 from src.incidents import store
 from src.monitoring.metrics import compute_ops_metrics
@@ -36,8 +36,9 @@ if runs.empty:
 else:
     runs = runs.assign(duration=(ts(runs["end_time"]) - ts(runs["start_time"])).dt.total_seconds().round(1), start=ts(runs["start_time"]))
     fig = go.Figure()
-    for status, color, name in [("SUCCESS", STATUS_COLORS["good"], "🟢 Réussi"), ("WARNING", STATUS_COLORS["warning"], "🟠 Avertissement"),
-                                ("FAILED", STATUS_COLORS["critical"], "🔴 Échec")]:
+    # Le point coloré sert d'icône ; le libellé de légende porte le statut (jamais la couleur seule).
+    for status, color, name in [("SUCCESS", STATUS_COLORS["good"], "Réussi"), ("WARNING", STATUS_COLORS["warning"], "Avertissement"),
+                                ("FAILED", STATUS_COLORS["critical"], "Échec")]:
         part = runs[runs["status"] == status]
         if part.empty:
             continue
@@ -45,12 +46,13 @@ else:
                         marker=dict(size=10, color=color, line=dict(width=2, color="rgba(255,255,255,0.9)")),
                         customdata=part[["pipeline_name", "run_id", "error_code"]].fillna(""),
                         hovertemplate="%{customdata[0]}<br>%{x|%d/%m %H:%M:%S}<br>%{y} s<br>%{customdata[2]}<extra></extra>")
-    chart(style(fig, height=260, y_title="durée (s)"))
+    chart(time_axis(style(fig, height=260, y_title="durée (s)")))
 
     pipelines = sorted(runs["pipeline_name"].unique())
     chosen = st.multiselect("Pipeline", pipelines, default=pipelines)
     table = runs[runs["pipeline_name"].isin(chosen)]
-    table = table.assign(Statut=label_status(table["status"]), Début=table["start"].dt.tz_convert("Europe/Paris").dt.strftime("%d/%m %H:%M:%S"))
+    table = table.assign(Statut=label_status(table["status"]), Début=table["start"].dt.tz_convert("Europe/Paris").dt.strftime("%d/%m %H:%M:%S"),
+                         error_code=table["error_code"].fillna(""))
     event = st.dataframe(
         table[["run_id", "pipeline_name", "Début", "Statut", "duration", "rows_read", "rows_written", "retry_count", "error_code"]]
         .rename(columns={"pipeline_name": "Pipeline", "duration": "Durée (s)", "rows_read": "Lues", "rows_written": "Écrites",
@@ -61,6 +63,7 @@ else:
     if selected:
         run_id = table.iloc[selected[0]]["run_id"]
         logs = sql("SELECT timestamp, level, error_code, message FROM pipeline_logs WHERE run_id = ? ORDER BY log_id", (run_id,))
+        logs = logs.assign(timestamp=local_time(logs["timestamp"]), error_code=logs["error_code"].fillna(""))
         st.markdown(f"**Logs de {run_id}**")
         st.dataframe(logs, hide_index=True, width="stretch")
     else:
@@ -90,6 +93,7 @@ st.markdown(f"**{ref}** {label_status(incidents.loc[incidents['Incident'] == ref
 if inc["root_cause"]:
     st.markdown(f"Cause racine : {inc['root_cause']}")
 events = sql("SELECT timestamp, event_type, actor, message FROM incident_events WHERE incident_id = ? ORDER BY event_id", (int(inc["incident_id"]),))
+events = events.assign(timestamp=local_time(events["timestamp"]))
 st.dataframe(events.rename(columns={"timestamp": "Horodatage", "event_type": "Événement", "actor": "Acteur", "message": "Message"}),
              hide_index=True, width="stretch")
 

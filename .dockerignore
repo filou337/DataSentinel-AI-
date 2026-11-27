@@ -1,0 +1,13 @@
+.git
+.github
+.venv
+.pytest_cache
+**/__pycache__
+*.egg-info
+data/**
+!data/**/.gitkeep
+logs/**
+!logs/.gitkeep
+docs/cahier
+docs/screenshots
+.env

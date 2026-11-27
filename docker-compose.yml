@@ -1,0 +1,20 @@
+# Démo complète :  docker compose up --build   puis http://localhost:8501
+services:
+  pipeline:
+    build: .
+    # Génère les données fictives puis exécute la chaîne complète (code de sortie 1 si une étape échoue).
+    command: sh -c "python -m src.datagen.generate && python -m src.pipeline run"
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+
+  app:
+    build: .
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+    depends_on:
+      pipeline:
+        condition: service_completed_successfully
