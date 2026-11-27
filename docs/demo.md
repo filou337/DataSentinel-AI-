@@ -11,7 +11,7 @@ make clean-data && make data && make run   # état nominal, ~2 min
 make app                                   # http://localhost:8501
 ```
 
-Après `make run`, deux incidents sont ouverts : **INC-0001** (le CRM date de 72 h, SLA 24 h)
+Après `make run`, deux incidents sont ouverts : **INC-0001** (dernière mise à jour du CRM il y a 73,5 h, SLA 24 h)
 et **INC-0002** (60 commandes référencent des clients inconnus du CRM).
 
 ## Déroulé

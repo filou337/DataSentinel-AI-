@@ -208,7 +208,7 @@ def test_crm_missing_file_scenario_end_to_end(spark, tmp_path):
     fk = next(i for i in store.list_incidents(store.db(paths.tracking_db)) if i["dedup_key"] == "QUALITY:ORDER_CUSTOMER_EXISTS")
     report = investigate(paths.tracking_db, fk["incident_id"])["report"]
     assert "Désynchronisation" in report.hypotheses[0].statement and report.hypotheses[0].confidence == "high"
-    assert any("72.5 h" in f.statement for f in report.facts)
+    assert any("73.5 h" in f.statement for f in report.facts)  # 04:29:34 UTC -> 06:00 UTC
 
     crm_file = paths.raw / "crm" / "customers.csv"
     backup = crm_file.read_bytes()

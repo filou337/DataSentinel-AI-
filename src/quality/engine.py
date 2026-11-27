@@ -64,21 +64,36 @@ def failing_rows(spark: SparkSession, rule: Rule, df: DataFrame, paths: Paths, r
         return df.where(c.isNotNull() & bad)
     if t == "not_future":
         dtype = dict(df.dtypes)[rule.column]
-        limit = F.lit(ref.date()) if dtype == "date" else F.lit(ref)
-        return df.where(c.isNotNull() & (c > limit))
+        return df.where(c.isNotNull() & (c > _ref_literal(ref, as_date=dtype == "date")))
     if t == "expression":
         return df.where(~F.coalesce(F.expr(chk.param("condition")), F.lit(True)))
     raise ValueError(f"{rule.rule_id} : type {t} non géré au niveau ligne")
 
 
+def _ref_literal(ref: datetime, as_date: bool = False) -> Column:
+    """Heure de référence comme littéral Spark, interprétée dans le fuseau de session (UTC).
+
+    Ne jamais passer un datetime Python : PySpark l'interpréterait dans le fuseau local de
+    la machine, et un contrôle donnerait un résultat différent à Paris et sur un serveur UTC.
+    """
+    if as_date:
+        return F.to_date(F.lit(ref.date().isoformat()))
+    return F.to_timestamp(F.lit(ref.strftime("%Y-%m-%d %H:%M:%S")))
+
+
 def _freshness(rule: Rule, df: DataFrame, ref: datetime) -> tuple[str, str]:
-    latest = df.agg(F.max(rule.column)).first()[0]
-    if latest is None:
+    # Calcul entièrement dans Spark : collecter le timestamp en Python le convertirait
+    # dans le fuseau local de la machine (écart d'une heure entre Paris et la CI).
+    row = df.agg(F.max(rule.column).alias("latest")).select(
+        F.date_format("latest", "yyyy-MM-dd HH:mm").alias("latest"),
+        ((F.unix_timestamp(_ref_literal(ref)) - F.unix_timestamp("latest")) / 3600).alias("age_h"),
+    ).first()
+    if row["latest"] is None:
         return "FAILED", "aucune valeur pour mesurer la fraîcheur"
-    age_h = (ref - latest).total_seconds() / 3600
+    latest, age_h = row["latest"], row["age_h"]
     limit = rule.check.param("max_age_hours")
     status = "PASSED" if age_h <= limit else "FAILED"
-    return status, f"dernière mise à jour {latest:%Y-%m-%d %H:%M}, âge {age_h:.1f} h (SLA {limit} h)"
+    return status, f"dernière mise à jour {latest} UTC, âge {age_h:.1f} h (SLA {limit} h)"
 
 
 def run_quality(spark: SparkSession, paths: Paths, run: Run, ref: datetime | None = None) -> list[dict]:

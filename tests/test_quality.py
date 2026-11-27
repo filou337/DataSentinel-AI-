@@ -199,3 +199,25 @@ def test_missing_table_puts_rule_in_error_without_stopping_others(spark, tmp_pat
     assert results["CUSTOMER_EMAIL_NOT_NULL"]["status"] == "ERROR"
     assert results["ORDER_QUANTITY_POSITIVE"]["status"] == "FAILED"
     assert compute_scores(results.values())["rules_in_error"] == 6
+
+
+@pytest.mark.spark
+@pytest.mark.parametrize("tz", ["UTC", "Europe/Paris", "Pacific/Auckland"])
+def test_freshness_does_not_depend_on_machine_timezone(spark, monkeypatch, tz):
+    """Régression : la CI (UTC) et un poste à Paris calculaient un âge différent d'une heure."""
+    import time
+    from datetime import datetime
+
+    from src.quality.engine import _freshness
+
+    monkeypatch.setenv("TZ", tz)
+    time.tzset()
+    try:
+        rule = next(r for r in load_rules() if r.rule_id == "CRM_FRESHNESS_WITHIN_SLA")
+        df = spark.sql("SELECT CAST('2026-11-24 04:29:34' AS TIMESTAMP) AS updated_at")
+        status, details = _freshness(rule, df, datetime(2026, 11, 27, 6, 0))
+        assert status == "FAILED"
+        assert "2026-11-24 04:29 UTC, âge 73.5 h" in details
+    finally:
+        monkeypatch.undo()
+        time.tzset()
