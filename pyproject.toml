@@ -35,3 +35,4 @@ include = ["src*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["spark: tests nécessitant Spark + Java (lents)"]

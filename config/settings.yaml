@@ -1,13 +1,5 @@
-# Paramètres globaux. Les chemins sont relatifs à la racine du projet.
+# Paramètres globaux. Les chemins sont définis dans src/common/config.py (Paths).
 environment: DEV
-
-paths:
-  raw: data/raw
-  bronze: data/bronze
-  silver: data/silver
-  gold: data/gold
-  quarantine: data/quarantine
-  logs: logs
 
 datagen:
   seed: 42
