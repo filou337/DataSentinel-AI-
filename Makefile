@@ -1,6 +1,6 @@
 PY := .venv/bin/python
 
-.PHONY: install data run runs quality governance ops incidents test test-fast clean-data
+.PHONY: install data run app runs quality governance ops incidents test test-fast clean-data
 
 install:            ## Crée le venv (Python 3.11) et installe toutes les dépendances
 	~/.pyenv/versions/3.11.14/bin/python -m venv .venv
@@ -12,6 +12,9 @@ data:               ## Génère les CSV ERP/CRM fictifs + manifeste d'anomalies
 
 run:                ## Exécute Bronze -> Silver -> Gold (ERP + CRM)
 	$(PY) -m src.pipeline run
+
+app:                ## Lance l'application Streamlit (http://localhost:8501)
+	.venv/bin/streamlit run app/Home.py
 
 runs:               ## Affiche les derniers runs
 	$(PY) -m src.pipeline runs
@@ -28,7 +31,7 @@ ops:                ## Indicateurs DataOps (succès, MTTD, MTTR, backlog, volume
 incidents:          ## Incidents actifs
 	$(PY) -m src.pipeline incidents
 
-test:               ## Lance tous les tests (dont Spark, ~10 min)
+test:               ## Lance tous les tests (dont Spark, ~11 min)
 	$(PY) -m pytest
 
 test-fast:          ## Tests sans Spark (quelques secondes)

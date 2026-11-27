@@ -1,0 +1,9 @@
+[theme]
+# Identité du cahier de projet : marine #1B3149, sarcelle #127A7D.
+primaryColor = "#127A7D"
+
+[server]
+headless = true
+
+[browser]
+gatherUsageStats = false

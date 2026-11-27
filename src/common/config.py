@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -67,4 +68,5 @@ def load_datasets(source: str | None = None) -> list[DatasetSpec]:
 
 
 def default_paths() -> Paths:
-    return Paths.under(PROJECT_ROOT)
+    """Racine du projet, ou DATASENTINEL_ROOT si défini (tests, démo sur un autre jeu)."""
+    return Paths.under(Path(os.environ.get("DATASENTINEL_ROOT", PROJECT_ROOT)))
