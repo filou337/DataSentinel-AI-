@@ -43,7 +43,7 @@ if failed.empty:
 else:
     st.dataframe(failed[["check_type", "asset_id", "evidence"]].rename(columns={"check_type": "Contrôle", "asset_id": "Asset", "evidence": "Constat"}),
                  hide_index=True, width="stretch")
-    st.page_link("pages/08_AI_Investigation.py", label="Faire proposer la documentation par l'agent", icon="🔎")
+    st.page_link("pages/08_AI_Investigation.py", label="Faire proposer la documentation par l'agent", icon=":material/troubleshoot:")
 
 with st.expander(f"Tous les contrôles ({len(checks)})"):
     types = st.multiselect("Type de contrôle", sorted(checks["check_type"].unique()), default=sorted(checks["check_type"].unique()))

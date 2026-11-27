@@ -171,9 +171,13 @@ def label_severity(series: pd.Series) -> pd.Series:
 # ---------------- graphiques ----------------
 
 # Palette de référence validée (skill dataviz) : ordre fixe, jamais cyclé.
-SERIES = {"light": ["#257de0", "#f47230", "#00b894"], "dark": ["#338ced", "#e76624", "#00a888"]}
+# Palette « relevé de terrain » : anthracite, sauge, lichen, brume.
+INK, SAGE, LICHEN, MIST, PAPER = "#424340", "#606C5A", "#B0B9A8", "#B8CBD0", "#F4F5F1"
+# Séries de graphiques : teintes sauge et brume saturées jusqu'à passer le validateur
+# (skill dataviz : luminosité, chroma, séparation daltonisme, contraste). Ordre fixe.
+SERIES = {"light": ["#4A7629", "#2F95C0"], "dark": ["#4A7629", "#2F95C0"]}
 STATUS_COLORS = {"good": "#0aac23", "warning": "#fbb315", "serious": "#f18a59", "critical": "#dc3c3d"}
-TEXT = {"light": ("#191919", "#666666", "#e6e6e6"), "dark": ("#efefef", "#9c9c9c", "#333333")}
+TEXT = {"light": (INK, "#6B6E66", "#E1E5DD"), "dark": ("#EEF1EB", "#A9AFA3", "#3A3B38")}
 
 
 def mode() -> str:
@@ -222,6 +226,40 @@ def time_axis(fig: go.Figure) -> go.Figure:
 
 def chart(fig: go.Figure) -> None:
     st.plotly_chart(fig, width="stretch", theme=None, config={"displayModeBar": False})
+
+
+# ---------------- habillage global ----------------
+
+# Grain papier (bruit fractal très léger) pour la zone principale.
+_GRAIN = (
+    "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'>"
+    "<filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/>"
+    "<feColorMatrix values='0 0 0 0 0.26 0 0 0 0 0.26 0 0 0 0 0.25 0 0 0 0.05 0'/></filter>"
+    "<rect width='100%25' height='100%25' filter='url(%23n)'/></svg>\")"
+)
+# Courbes de niveau (relevé topographique) pour la barre latérale.
+_CONTOURS = (
+    "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='320' height='320' fill='none' "
+    "stroke='%23B0B9A8' stroke-opacity='0.16' stroke-width='1'>"
+    "<path d='M-20 60 C60 20 120 100 200 60 S330 40 340 90'/><path d='M-20 95 C70 55 125 135 205 95 S330 75 340 125'/>"
+    "<path d='M-20 130 C80 90 130 170 210 130 S330 110 340 160'/><path d='M40 230 C90 190 170 200 190 240 S120 300 60 280 S10 260 40 230 Z'/>"
+    "<path d='M70 236 C100 212 150 218 162 242 S118 278 82 266 S52 252 70 236 Z'/><path d='M98 242 C112 232 134 235 140 246 S116 262 100 256 Z'/>"
+    "<path d='M-20 190 C40 160 30 320 -20 300'/><path d='M240 200 C290 180 340 230 340 280'/></svg>\")"
+)
+
+
+def inject_style() -> None:
+    """Textures, chiffres tabulaires et finitions, en complément du thème (.streamlit/config.toml)."""
+    st.markdown(f"""
+<style>
+[data-testid="stApp"] {{ background-image: {_GRAIN}; background-attachment: fixed; }}
+[data-testid="stHeader"] {{ background: transparent; }}
+[data-testid="stSidebar"] > div:first-child {{ background-image: {_CONTOURS}; background-size: 320px 320px; }}
+[data-testid="stMetricValue"], [data-testid="stDataFrame"], .ds-num {{ font-variant-numeric: tabular-nums; }}
+[data-testid="stMetric"] {{ border-top: 2px solid {LICHEN}; padding-top: .55rem; }}
+h1 {{ letter-spacing: -0.01em; }}
+</style>
+""", unsafe_allow_html=True)
 
 
 # ---------------- données personnelles ----------------

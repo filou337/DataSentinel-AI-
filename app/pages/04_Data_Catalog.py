@@ -56,7 +56,7 @@ with tab_assets:
                          .rename(columns={"column_name": "Colonne", "data_type": "Type", "business_name": "Nom métier",
                                           "business_definition": "Définition", "classification": "Classification"}),
                          hide_index=True, width="stretch")
-        st.page_link("pages/05_Data_Lineage.py", label="Voir le lineage", icon="🔗")
+        st.page_link("pages/05_Data_Lineage.py", label="Voir le lineage", icon=":material/account_tree:")
 
 with tab_glossary:
     terms = sql("SELECT * FROM glossary_terms ORDER BY term")

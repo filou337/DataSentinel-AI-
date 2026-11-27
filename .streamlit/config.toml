@@ -1,6 +1,32 @@
+# Thème DataSentinel : « relevé de terrain ».
+# Palette : anthracite #424340, sauge #606C5A, lichen #B0B9A8, brume #B8CBD0.
+# Polices Fontshare (licence ITF Free Font License), servies par leur CDN :
+#   Sentient (titres, serif) et Switzer (texte et chiffres).
+
 [theme]
-# Identité du cahier de projet : marine #1B3149, sarcelle #127A7D.
-primaryColor = "#127A7D"
+base = "light"
+primaryColor = "#606C5A"
+backgroundColor = "#F4F5F1"
+secondaryBackgroundColor = "#E7EAE3"
+textColor = "#424340"
+linkColor = "#4E5A48"
+borderColor = "#CDD3C8"
+dataframeBorderColor = "#D8DDD3"
+dataframeHeaderBackgroundColor = "#E7EAE3"
+showWidgetBorder = true
+baseRadius = "0.35rem"
+font = "Switzer:https://api.fontshare.com/v2/css?f[]=switzer@400,500,600&display=swap, sans-serif"
+headingFont = "Sentient:https://api.fontshare.com/v2/css?f[]=sentient@400,500,700&display=swap, serif"
+headingFontWeights = [500, 500]
+# Couleurs de graphiques validées (skill dataviz) : sauge foncé et bleu brumeux.
+chartCategoricalColors = ["#4A7629", "#2F95C0"]
+
+[theme.sidebar]
+backgroundColor = "#424340"
+secondaryBackgroundColor = "#4E504B"
+textColor = "#EEF1EB"
+primaryColor = "#7E8C76"
+borderColor = "#5E605A"
 
 [server]
 headless = true

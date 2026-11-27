@@ -39,8 +39,9 @@ c3.metric("Runs réussis", f"{success:.0f} %" if success is not None else "—",
 high = int(incidents["severity"].isin(["CRITICAL", "HIGH"]).sum()) if not incidents.empty else 0
 c4.metric("Incidents actifs", len(incidents), help=f"Dont {high} de sévérité haute ou critique.")
 revenue = float(sales["revenue"].sum()) if sales is not None and not sales.empty else None
-c5.metric("Chiffre d'affaires", f"{revenue:,.0f} €".replace(",", " ") if revenue is not None else "—",
-          help="Commandes valides uniquement : hors annulées et hors quarantaine (gold.sales_daily).")
+c5.metric("Chiffre d'affaires", f"{revenue / 1e6:.2f} M€".replace(".", ",") if revenue is not None else "—",
+          help="Commandes valides uniquement : hors annulées et hors quarantaine (gold.sales_daily)."
+               + (" Montant exact : " + f"{revenue:,.2f}".replace(",", " ").replace(".", ",") + " €." if revenue is not None else ""))
 
 # ---- ventes ----
 left, right = st.columns([3, 2], gap="large")
@@ -75,7 +76,7 @@ with right:
                                 Statut=label_status(incidents["status"]), Sévérité=label_severity(incidents["severity"]),
                                 Résumé=incidents["summary"])
         st.dataframe(view[["Incident", "Sévérité", "Statut", "Résumé"]], hide_index=True, width="stretch")
-        st.page_link("pages/08_AI_Investigation.py", label="Investiguer avec l'agent", icon="🔎")
+        st.page_link("pages/08_AI_Investigation.py", label="Investiguer avec l'agent", icon=":material/troubleshoot:")
 
 # ---- pipelines ----
 st.subheader("État des pipelines")
@@ -87,4 +88,4 @@ if rows:
     table = pd.DataFrame(rows)
     table["Dernier statut"] = label_status(table["Dernier statut"])
     st.dataframe(table, hide_index=True, width="stretch")
-    st.page_link("pages/07_DataOps_Monitoring.py", label="Historique des runs et logs", icon="📈")
+    st.page_link("pages/07_DataOps_Monitoring.py", label="Historique des runs et logs", icon=":material/monitoring:")

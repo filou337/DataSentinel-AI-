@@ -47,18 +47,18 @@ if direction in ("Aval", "Les deux"):
 layer_of = dict(zip(assets["asset_id"], assets["layer"]))
 critical = set(assets.loc[assets["critical"] == 1, "asset_id"])
 dot = ['digraph G { rankdir=LR; bgcolor="transparent"; nodesep=0.25; ranksep=0.6;',
-       'node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11, color="#9aa5b1", fillcolor="#f3f5f7", fontcolor="#1B3149"];',
-       'edge [color="#9aa5b1", fontname="Helvetica", fontsize=9, fontcolor="#5b6670", arrowsize=0.7];']
+       'node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11, color="#B0B9A8", fillcolor="#FBFCFA", fontcolor="#424340"];',
+       'edge [color="#8E978A", fontname="Helvetica", fontsize=9, fontcolor="#6B6E66", arrowsize=0.7];']
 for layer in LAYERS:
     members = sorted(n for n in nodes if layer_of.get(n) == layer)
     if not members:
         continue
-    dot.append(f'subgraph cluster_{layer} {{ label="{LAYER_NAMES[layer]}"; fontname="Helvetica"; fontsize=10; fontcolor="#5b6670"; color="#d5dbe1"; style="rounded";')
+    dot.append(f'subgraph cluster_{layer} {{ label="{LAYER_NAMES[layer]}"; fontname="Helvetica"; fontsize=10; fontcolor="#6B6E66"; color="#CDD3C8"; style="rounded";')
     for m in members:
         if m == asset:
-            attrs = 'fillcolor="#127A7D", fontcolor="white", color="#127A7D", penwidth=2'
+            attrs = 'fillcolor="#606C5A", fontcolor="white", color="#606C5A", penwidth=2'
         elif m in critical:
-            attrs = 'penwidth=1.5, color="#1B3149"'
+            attrs = 'penwidth=1.5, color="#424340"'
         else:
             attrs = ""
         dot.append(f'"{m}" [{attrs}];')
@@ -69,7 +69,7 @@ for frm, to in sorted(links):
 dot.append("}")
 
 st.graphviz_chart("\n".join(dot), width="stretch")
-st.caption("Asset sélectionné en sarcelle, assets critiques encadrés en marine. Survolez une flèche pour voir la transformation.")
+st.caption("Asset sélectionné en sauge, assets critiques encadrés en anthracite. Survolez une flèche pour voir la transformation.")
 
 detail = edges[edges.apply(lambda e: (e["from_asset"], e["to_asset"]) in links, axis=1)]
 st.markdown(f"**{len(detail)} dépendance(s)**")

@@ -15,11 +15,11 @@ st.caption("L'agent consulte la plateforme en lecture seule et propose ; il n'ag
 st.markdown("""
 <style>
 .ds-fact, .ds-hyp, .ds-act { padding: .6rem .8rem; margin: 0 0 .5rem 0; border-radius: 6px; line-height: 1.45; }
-.ds-fact { border-left: 4px solid #1B3149; background: rgba(27,49,73,.06); }
-.ds-hyp  { border: 2px dashed #127A7D; background: transparent; }
-.ds-act  { border: 1px solid rgba(127,127,127,.35); }
+.ds-fact { border-left: 4px solid #424340; background: rgba(66,67,64,.05); }
+.ds-hyp  { border: 2px dashed #606C5A; background: rgba(184,203,208,.28); }
+.ds-act  { border: 1px solid #B0B9A8; background: rgba(255,255,255,.55); }
 .ds-meta { font-size: .82rem; opacity: .75; margin-top: .25rem; }
-.ds-tag  { font-size: .78rem; font-weight: 600; padding: .05rem .45rem; border-radius: 4px; border: 1px solid currentColor; margin-right: .35rem; }
+.ds-tag  { font-size: .78rem; font-weight: 600; padding: .05rem .45rem; border-radius: 4px; border: 1px solid currentColor; margin-right: .35rem; white-space: nowrap; display: inline-block; }
 </style>
 """, unsafe_allow_html=True)
 
