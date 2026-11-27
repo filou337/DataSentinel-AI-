@@ -11,6 +11,11 @@
     python -m src.pipeline ack INC-0001 --by alice [--note ..] [--severity ..]
     python -m src.pipeline rerun INC-0001 --by alice            # relance validée
     python -m src.pipeline close INC-0001 --by alice --root-cause "..." [--resolution ..]
+    python -m src.pipeline agent investigate INC-0002            # rapport d'investigation (PENDING)
+    python -m src.pipeline agent report R-0001                   # lire un rapport
+    python -m src.pipeline agent approve R-0001 --by alice [--note ..]
+    python -m src.pipeline agent reject R-0001 --by alice --reason "..."
+    python -m src.pipeline agent quality | governance | graph
 """
 
 from __future__ import annotations
@@ -157,6 +162,70 @@ def show_incident(paths: Paths, ref: str) -> None:
             print(f"  {r['level']:<7} {r['error_code'] or '':<22} {r['message']}")
 
 
+def _report_id(ref: str) -> int:
+    try:
+        return int(ref.upper().removeprefix("R-"))
+    except ValueError:
+        raise store.IncidentError(f"Identifiant de rapport invalide : {ref}") from None
+
+
+def print_report(r: dict) -> None:
+    head = f"R-{r['report_id']:04d} [{r['approval_status']}] {r['agent_name']} ({r['reasoner']})"
+    if r["incident_id"]:
+        head += f" | {store.label(r['incident_id'])} {r['incident_type']} {r['severity']}"
+    print(head)
+    print("Faits observés :")
+    for f in r["facts"]:
+        print(f"  {f['id']}  {f['statement']}\n       sources : {', '.join(f['sources'])}")
+    print("Hypothèses (à confirmer) :")
+    for h in r["hypotheses"]:
+        print(f"  {h['id']}  [{h['confidence']}] {h['statement']}  (appuyée par {', '.join(h['supported_by'])})")
+    print("Recommandations :")
+    for a in r["recommendations"]:
+        flag = "validation requise" if a["requires_approval"] else "lecture seule"
+        print(f"  {a['id']}  ({a['kind']}, {flag}) {a['action']}  (répond à {', '.join(a['addresses'])})")
+    print(f"Outils appelés : {', '.join(c['tool'] for c in r['tool_calls'])}")
+    if r["decided_by"]:
+        print(f"Décision : {r['approval_status']} par {r['decided_by']} le {r['decided_at']}" + (f" ({r['decision_note']})" if r["decision_note"] else ""))
+
+
+def run_agent(paths: Paths, args) -> int:
+    from src.agents import report as reports
+
+    if args.agent_cmd == "investigate":
+        from src.agents.graph import investigate
+
+        state = investigate(paths.tracking_db, args.ref)
+        print(f"Étapes : {' -> '.join(state['trace'])}")
+        print_report(reports.get_report(paths.tracking_db, state["report_id"]))
+    elif args.agent_cmd == "report":
+        print_report(reports.get_report(paths.tracking_db, _report_id(args.ref)))
+    elif args.agent_cmd in ("approve", "reject"):
+        approve = args.agent_cmd == "approve"
+        reports.decide(paths.tracking_db, _report_id(args.ref), args.by, approve, args.note if approve else args.reason)
+        print(f"{args.ref} {'validé' if approve else 'rejeté'} par {args.by}. Aucune action n'est exécutée automatiquement.")
+    elif args.agent_cmd == "quality":
+        from src.agents.advisors import quality_priorities
+
+        ranked = quality_priorities(paths.tracking_db)
+        print("Aucune règle en échec." if not ranked else "Anomalies par priorité :")
+        for i, r in enumerate(ranked, 1):
+            print(f"  {i:>2}. {r['rule_id']:<32} priorité {r['priority']:<5} {r['reasons']}")
+    elif args.agent_cmd == "governance":
+        from src.agents.advisors import governance_review
+
+        _, report_id = governance_review(paths.tracking_db)
+        if report_id is None:
+            print("Aucun écart de gouvernance : rien à proposer.")
+        else:
+            print_report(reports.get_report(paths.tracking_db, report_id))
+    elif args.agent_cmd == "graph":
+        from src.agents.graph import build_graph
+
+        print(build_graph().get_graph().draw_mermaid())
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m src.pipeline", description="DataSentinel AI")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -188,6 +257,23 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--by", required=True)
     p.add_argument("--root-cause", required=True)
     p.add_argument("--resolution", default="")
+    p = sub.add_parser("agent", help="agents IA d'investigation (rapports soumis à validation)")
+    agent = p.add_subparsers(dest="agent_cmd", required=True)
+    a = agent.add_parser("investigate", help="investiguer un incident")
+    a.add_argument("ref")
+    a = agent.add_parser("report", help="afficher un rapport")
+    a.add_argument("ref")
+    a = agent.add_parser("approve", help="valider un rapport")
+    a.add_argument("ref")
+    a.add_argument("--by", required=True)
+    a.add_argument("--note", default="")
+    a = agent.add_parser("reject", help="rejeter un rapport (motif obligatoire)")
+    a.add_argument("ref")
+    a.add_argument("--by", required=True)
+    a.add_argument("--reason", required=True)
+    agent.add_parser("quality", help="prioriser les anomalies du dernier contrôle")
+    agent.add_parser("governance", help="proposer la documentation manquante")
+    agent.add_parser("graph", help="afficher le workflow LangGraph (Mermaid)")
     args = parser.parse_args(argv)
 
     paths = default_paths()
@@ -219,7 +305,9 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "close":
             store.close(store.db(paths.tracking_db), args.ref, args.by, args.root_cause, args.resolution)
             print(f"{args.ref} clôturé")
-    except store.IncidentError as e:
+        elif args.cmd == "agent":
+            return run_agent(paths, args)
+    except (store.IncidentError, KeyError, ValueError) as e:
         print(f"Erreur : {e}")
         return 2
     return 0

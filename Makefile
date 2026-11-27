@@ -5,7 +5,7 @@ PY := .venv/bin/python
 install:            ## Crée le venv (Python 3.11) et installe toutes les dépendances
 	~/.pyenv/versions/3.11.14/bin/python -m venv .venv
 	$(PY) -m pip install --upgrade pip
-	$(PY) -m pip install -e ".[spark,app,dev]"
+	$(PY) -m pip install -e ".[spark,agents,app,dev]"
 
 data:               ## Génère les CSV ERP/CRM fictifs + manifeste d'anomalies
 	$(PY) -m src.datagen.generate

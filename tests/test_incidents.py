@@ -202,6 +202,14 @@ def test_crm_missing_file_scenario_end_to_end(spark, tmp_path):
     # Situation de départ : les deux incidents « données » du jeu de démo (orphelins + fraîcheur CRM).
     assert len(baseline.incidents.opened) == 2
 
+    # L'agent relie les commandes orphelines au retard du CRM, sur les données réelles du pipeline.
+    from src.agents.graph import investigate
+
+    fk = next(i for i in store.list_incidents(store.db(paths.tracking_db)) if i["dedup_key"] == "QUALITY:ORDER_CUSTOMER_EXISTS")
+    report = investigate(paths.tracking_db, fk["incident_id"])["report"]
+    assert "Désynchronisation" in report.hypotheses[0].statement and report.hypotheses[0].confidence == "high"
+    assert any("72.5 h" in f.statement for f in report.facts)
+
     crm_file = paths.raw / "crm" / "customers.csv"
     backup = crm_file.read_bytes()
     crm_file.unlink()
