@@ -1,0 +1,212 @@
+# Règles Data Quality, évaluées sur les tables Silver.
+#
+# check.type :
+#   not_null     : la colonne est renseignée
+#   unique       : pas deux lignes avec la même valeur (NULL ignorés)
+#   regex        : la valeur respecte `pattern` (NULL ignorés)
+#   accepted_values : la valeur appartient à `values` (NULL ignorés)
+#   foreign_key  : la valeur existe dans `ref_dataset`.`ref_column` (NULL ignorés)
+#   range        : min / max (inclus) ou min_exclusive / max_exclusive (NULL ignorés)
+#   not_future   : la date n'est pas postérieure à l'heure de référence du lot
+#   expression   : condition SQL vraie pour chaque ligne (NULL = non évaluable = conforme)
+#   freshness    : max(colonne) date de moins de `max_age_hours` (contrôle du jeu entier)
+#
+# blocking: true -> les lignes en échec partent en quarantaine et sont exclues de Gold.
+# Toute modification d'une règle doit incrémenter `rule_version`.
+
+rules:
+  # ---------------- CRM : customers ----------------
+  - rule_id: CUSTOMER_EMAIL_NOT_NULL
+    rule_version: 1
+    dataset: crm_customers
+    column: email
+    dimension: completeness
+    severity: MEDIUM
+    blocking: false
+    description: Chaque client doit avoir un email de contact.
+    owner_role: data_steward_crm
+    check: {type: not_null}
+
+  - rule_id: CUSTOMER_EMAIL_FORMAT_VALID
+    rule_version: 1
+    dataset: crm_customers
+    column: email
+    dimension: validity
+    severity: MEDIUM
+    blocking: false
+    description: L'email client doit avoir un format valide.
+    owner_role: data_steward_crm
+    check: {type: regex, pattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'}
+
+  - rule_id: CUSTOMER_EMAIL_UNIQUE
+    rule_version: 1
+    dataset: crm_customers
+    column: email
+    dimension: uniqueness
+    severity: HIGH
+    blocking: false
+    description: Un email ne doit appartenir qu'à un seul client (doublon probable sinon).
+    owner_role: data_steward_crm
+    check: {type: unique}
+
+  - rule_id: CUSTOMER_UPDATED_AFTER_CREATED
+    rule_version: 1
+    dataset: crm_customers
+    column: updated_at
+    dimension: consistency
+    severity: LOW
+    blocking: false
+    description: La date de mise à jour ne peut pas précéder la date de création.
+    owner_role: data_steward_crm
+    check: {type: expression, condition: 'updated_at >= created_at'}
+
+  - rule_id: CRM_FRESHNESS_WITHIN_SLA
+    rule_version: 1
+    dataset: crm_customers
+    column: updated_at
+    dimension: freshness
+    severity: HIGH
+    blocking: false
+    description: Le référentiel client doit avoir été mis à jour dans les dernières 24 h.
+    owner_role: data_engineer
+    check: {type: freshness, max_age_hours: 24}
+
+  # ---------------- CRM : leads ----------------
+  - rule_id: LEAD_EMAIL_FORMAT_VALID
+    rule_version: 1
+    dataset: crm_leads
+    column: email
+    dimension: validity
+    severity: MEDIUM
+    blocking: true
+    description: Un prospect sans email valide n'est pas exploitable commercialement.
+    owner_role: data_steward_crm
+    check: {type: regex, pattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'}
+
+  - rule_id: LEAD_CREATED_NOT_FUTURE
+    rule_version: 1
+    dataset: crm_leads
+    column: created_at
+    dimension: consistency
+    severity: MEDIUM
+    blocking: true
+    description: Un prospect ne peut pas être créé dans le futur.
+    owner_role: data_steward_crm
+    check: {type: not_future}
+
+  - rule_id: LEAD_STATUS_ALLOWED
+    rule_version: 1
+    dataset: crm_leads
+    column: lead_status
+    dimension: validity
+    severity: LOW
+    blocking: false
+    description: Le statut prospect appartient au cycle commercial défini.
+    owner_role: data_steward_crm
+    check: {type: accepted_values, values: [NEW, CONTACTED, QUALIFIED, LOST, CONVERTED]}
+
+  # ---------------- ERP : products ----------------
+  - rule_id: PRODUCT_CATEGORY_NOT_NULL
+    rule_version: 1
+    dataset: erp_products
+    column: category
+    dimension: completeness
+    severity: MEDIUM
+    blocking: false
+    description: Chaque produit doit être rattaché à une catégorie.
+    owner_role: data_steward_erp
+    check: {type: not_null}
+
+  - rule_id: PRODUCT_PRICE_IN_RANGE
+    rule_version: 1
+    dataset: erp_products
+    column: list_price
+    dimension: accuracy
+    severity: LOW
+    blocking: false
+    description: Le prix catalogue doit rester dans la plage plausible de sa catégorie (à valider avec le métier).
+    owner_role: data_steward_erp
+    check:
+      type: expression
+      condition: >-
+        list_price <= CASE category
+          WHEN 'Matériaux' THEN 300 WHEN 'Outillage' THEN 800 WHEN 'Équipement' THEN 5000
+          WHEN 'Consommables' THEN 60 WHEN 'Sécurité' THEN 250 END
+
+  # ---------------- ERP : orders ----------------
+  - rule_id: ORDER_CUSTOMER_EXISTS
+    rule_version: 1
+    dataset: erp_orders
+    column: customer_id
+    dimension: integrity
+    severity: HIGH
+    blocking: true
+    description: Chaque commande doit référencer un client connu du CRM.
+    owner_role: data_steward_erp
+    check: {type: foreign_key, ref_dataset: crm_customers, ref_column: customer_id}
+
+  - rule_id: ORDER_PRODUCT_EXISTS
+    rule_version: 1
+    dataset: erp_orders
+    column: product_id
+    dimension: integrity
+    severity: HIGH
+    blocking: true
+    description: Chaque commande doit référencer un produit du catalogue.
+    owner_role: data_steward_erp
+    check: {type: foreign_key, ref_dataset: erp_products, ref_column: product_id}
+
+  - rule_id: ORDER_DATE_NOT_NULL
+    rule_version: 1
+    dataset: erp_orders
+    column: order_date
+    dimension: completeness
+    severity: HIGH
+    blocking: true
+    description: La date de commande est obligatoire.
+    owner_role: data_steward_erp
+    check: {type: not_null}
+
+  - rule_id: ORDER_DATE_NOT_FUTURE
+    rule_version: 1
+    dataset: erp_orders
+    column: order_date
+    dimension: consistency
+    severity: HIGH
+    blocking: true
+    description: Une commande ne peut pas être datée dans le futur.
+    owner_role: data_steward_erp
+    check: {type: not_future}
+
+  - rule_id: ORDER_QUANTITY_POSITIVE
+    rule_version: 1
+    dataset: erp_orders
+    column: quantity
+    dimension: validity
+    severity: HIGH
+    blocking: true
+    description: La quantité commandée doit être strictement positive.
+    owner_role: data_steward_erp
+    check: {type: range, min_exclusive: 0}
+
+  - rule_id: ORDER_UNIT_PRICE_POSITIVE
+    rule_version: 1
+    dataset: erp_orders
+    column: unit_price
+    dimension: validity
+    severity: HIGH
+    blocking: true
+    description: Le prix unitaire doit être strictement positif.
+    owner_role: data_steward_erp
+    check: {type: range, min_exclusive: 0}
+
+  - rule_id: ORDER_STATUS_ALLOWED
+    rule_version: 1
+    dataset: erp_orders
+    column: order_status
+    dimension: validity
+    severity: MEDIUM
+    blocking: false
+    description: Le statut de commande appartient au cycle de vie ERP.
+    owner_role: data_steward_erp
+    check: {type: accepted_values, values: [CREATED, VALIDATED, SHIPPED, DELIVERED, CANCELLED]}

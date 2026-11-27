@@ -1,6 +1,6 @@
 PY := .venv/bin/python
 
-.PHONY: install data run runs test test-fast clean-data
+.PHONY: install data run runs quality test test-fast clean-data
 
 install:            ## Crée le venv (Python 3.11) et installe toutes les dépendances
 	~/.pyenv/versions/3.11.14/bin/python -m venv .venv
@@ -16,7 +16,10 @@ run:                ## Exécute Bronze -> Silver -> Gold (ERP + CRM)
 runs:               ## Affiche les derniers runs
 	$(PY) -m src.pipeline runs
 
-test:               ## Lance tous les tests (dont Spark, ~3-4 min)
+quality:            ## Affiche le dernier contrôle qualité et le score
+	$(PY) -m src.pipeline quality
+
+test:               ## Lance tous les tests (dont Spark, ~6 min)
 	$(PY) -m pytest
 
 test-fast:          ## Tests sans Spark (quelques secondes)

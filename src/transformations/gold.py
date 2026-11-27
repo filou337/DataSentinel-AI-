@@ -1,8 +1,8 @@
 """Gold initiale : ventes journalières par catégorie.
 
 Recalculée entièrement à chaque run (overwrite), donc idempotente.
-Avant le Sprint 2, elle agrège Silver sans filtrage qualité : les commandes orphelines
-ou à quantité négative y sont encore présentes. Le moteur qualité les écartera.
+Seules les commandes valides y entrent : celles en quarantaine (règle bloquante en
+échec) sont exclues. Gold dépend donc de l'étape qualité.
 """
 
 from __future__ import annotations
@@ -19,13 +19,17 @@ GOLD_TABLE = "sales_daily"
 
 def build_sales_daily(spark: SparkSession, paths: Paths, run: Run) -> int:
     orders_path, products_path = paths.silver / "erp_orders", paths.silver / "erp_products"
-    for p in (orders_path, products_path):
+    quarantine_path = paths.quarantine / "erp_orders"
+    for p in (orders_path, products_path, quarantine_path):
         if not DeltaTable.isDeltaTable(spark, str(p)):
-            raise PipelineError("UPSTREAM_MISSING", f"Table Silver absente : {p.name}")
+            raise PipelineError("UPSTREAM_MISSING", f"Table absente : {p.parent.name}/{p.name} (lancer l'étape précédente)")
 
-    orders = spark.read.format("delta").load(str(orders_path))
+    all_orders = spark.read.format("delta").load(str(orders_path))
+    rejected = spark.read.format("delta").load(str(quarantine_path)).select("order_id").distinct()
+    orders = all_orders.join(rejected, "order_id", "left_anti")
     products = spark.read.format("delta").load(str(products_path)).select("product_id", "category")
-    run.rows_read += orders.count()
+    run.rows_read += all_orders.count()
+    run.log("INFO", f"{rejected.count()} commandes en quarantaine exclues de Gold")
 
     sales = (
         orders.where((F.col("order_status") != "CANCELLED") & F.col("order_date").isNotNull())
