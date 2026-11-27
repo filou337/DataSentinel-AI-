@@ -1,0 +1,27 @@
+# Environnement
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# Secrets : ne jamais versionner
+.env
+*.key
+
+# Données générées (reproductibles via `make data`)
+data/**/*
+!data/**/
+!data/**/.gitkeep
+spark-warehouse/
+metastore_db/
+derby.log
+
+# Logs d'exécution
+logs/*
+!logs/.gitkeep
+
+# Éditeurs / OS
+.vscode/
+.idea/
+.DS_Store

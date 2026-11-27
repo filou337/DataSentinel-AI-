@@ -1,0 +1,21 @@
+# Paramètres globaux. Les chemins sont relatifs à la racine du projet.
+environment: DEV
+
+paths:
+  raw: data/raw
+  bronze: data/bronze
+  silver: data/silver
+  gold: data/gold
+  quarantine: data/quarantine
+  logs: logs
+
+datagen:
+  seed: 42
+  reference_date: "2026-11-27"
+
+sources:
+  erp:
+    datasets: [orders, products]
+  crm:
+    datasets: [customers, leads]
+    freshness_sla_hours: 24
