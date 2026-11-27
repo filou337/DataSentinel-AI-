@@ -25,3 +25,6 @@ logs/*
 .vscode/
 .idea/
 .DS_Store
+
+# Références visuelles de tiers (licences externes) : jamais versionnées
+tiers/
